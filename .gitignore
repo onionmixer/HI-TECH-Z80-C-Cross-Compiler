@@ -1,2 +1,170 @@
+# HI-TECH Z80 C Cross Compiler - Git Ignore
+
+# =============================================================================
+# Build Artifacts
+# =============================================================================
+
+# Build directories
+build/
+out/
+
+# Object files
+*.o
+*.obj
+*.OBJ
+
+# Libraries (generated, not original)
+# Note: Original .LIB files in diskA/diskB are tracked
+/lib/runtime/**/*.lib
+/lib/runtime/**/*.LIB
+
+# Executables (generated)
+*.com
+*.COM
+*.hex
+*.HEX
+*.bin
+*.BIN
+
+# Linker output
+l.obj
+
+# =============================================================================
+# Temporary Files
+# =============================================================================
+
+# Compiler temp files
+$ctmp*.$$$
+*.tmp
+*.TMP
+*~
+
+# Editor swap files
 **/.*.swp
-**/.DS_Store
+*.swp
+*.swo
+*~
+
+# Backup files
+*.bak
+*.BAK
+*.orig
+
+# =============================================================================
+# OS Specific
+# =============================================================================
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Linux
+.directory
+
+# =============================================================================
+# IDE / Editor
+# =============================================================================
+
+# Visual Studio Code
+.vscode/
+*.code-workspace
+
+# JetBrains IDEs
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Vim
+*.swp
+*.swo
+Session.vim
+.netrwhist
+
+# Emacs
+*~
+\#*\#
+.#*
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# =============================================================================
+# Development Tools
+# =============================================================================
+
+# DOSBox
+dosbox*.conf
+!etc/dosbox.conf
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+*.egg-info/
+.eggs/
+
+# Node.js (if using for tooling)
+node_modules/
+
+# =============================================================================
+# Testing
+# =============================================================================
+
+# Test output
+tests/output/
+/tmp/
+
+# Coverage reports
+coverage/
+*.gcov
+*.gcda
+*.gcno
+
+# =============================================================================
+# Packaging
+# =============================================================================
+
+# Distribution files
+*.tar.gz
+*.tar.bz2
+*.zip
+!Microchip_Hitech_C_Z80.zip
+
+# Debian packages
+*.deb
+*.changes
+*.buildinfo
+
+# RPM packages
+*.rpm
+
+# =============================================================================
+# Configuration (generated)
+# =============================================================================
+
+# Auto-generated config
+config/config.h
+config/*.generated
+
+# Local overrides (not tracked)
+config/local.mk
+
+# =============================================================================
+# Documentation (generated)
+# =============================================================================
+
+# Generated docs
+docs/api/
+docs/html/
+
+# PDF conversions (keep originals in manuals/)
+docs/*.txt.generated

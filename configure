@@ -1,0 +1,258 @@
+#!/bin/bash
+#
+# configure - HI-TECH Z80 C Compiler Build Configuration
+#
+# This script configures the build environment for the Linux port.
+# It checks for required tools and generates config files.
+#
+# Usage: ./configure [options]
+#
+# Options:
+#   --prefix=PATH       Installation prefix [/usr/local/hitech]
+#   --enable-wrappers   Use DOSBox wrappers for missing tools [default]
+#   --disable-wrappers  Require native tools only
+#   --enable-native     Build native versions from v3.09 source
+#   --help              Show this help message
+
+set -e
+
+# =============================================================================
+# Default Configuration
+# =============================================================================
+
+PREFIX="/usr/local/hitech"
+ENABLE_WRAPPERS="yes"
+ENABLE_NATIVE="no"
+HOST_CC="gcc"
+
+# Script directory
+TOPDIR="$(cd "$(dirname "$0")" && pwd)"
+
+# =============================================================================
+# Color Output
+# =============================================================================
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+info() {
+    echo -e "${BLUE}[INFO]${NC} $1"
+}
+
+success() {
+    echo -e "${GREEN}[OK]${NC} $1"
+}
+
+warning() {
+    echo -e "${YELLOW}[WARN]${NC} $1"
+}
+
+error() {
+    echo -e "${RED}[ERROR]${NC} $1"
+}
+
+# =============================================================================
+# Help Message
+# =============================================================================
+
+show_help() {
+    cat << EOF
+HI-TECH Z80 C Compiler for Linux - Configuration Script
+
+Usage: ./configure [options]
+
+Options:
+  --prefix=PATH         Installation prefix [default: /usr/local/hitech]
+  --with-cc=COMPILER    Host C compiler [default: gcc]
+  --enable-wrappers     Use DOSBox wrappers for missing tools [default]
+  --disable-wrappers    Require native tools only (will fail if unavailable)
+  --enable-native       Build native tools from HI-TECH v3.09 source
+  --help                Show this help message
+
+Examples:
+  ./configure                           # Default configuration
+  ./configure --prefix=/opt/hitech      # Install to /opt/hitech
+  ./configure --enable-native           # Try to build native tools
+
+After running configure, use:
+  make                  # Build everything
+  make install          # Install to PREFIX
+  make check            # Run tests
+
+EOF
+    exit 0
+}
+
+# =============================================================================
+# Parse Arguments
+# =============================================================================
+
+for arg in "$@"; do
+    case $arg in
+        --prefix=*)
+            PREFIX="${arg#*=}"
+            ;;
+        --with-cc=*)
+            HOST_CC="${arg#*=}"
+            ;;
+        --enable-wrappers)
+            ENABLE_WRAPPERS="yes"
+            ;;
+        --disable-wrappers)
+            ENABLE_WRAPPERS="no"
+            ;;
+        --enable-native)
+            ENABLE_NATIVE="yes"
+            ;;
+        --help|-h)
+            show_help
+            ;;
+        *)
+            error "Unknown option: $arg"
+            echo "Try './configure --help' for more information."
+            exit 1
+            ;;
+    esac
+done
+
+# =============================================================================
+# Banner
+# =============================================================================
+
+echo ""
+echo "============================================================"
+echo " HI-TECH Z80 C Compiler for Linux"
+echo " Configuration Script"
+echo "============================================================"
+echo ""
+
+# =============================================================================
+# Check Required Programs
+# =============================================================================
+
+info "Checking for required programs..."
+
+MISSING=0
+
+check_program() {
+    local prog="$1"
+    local required="$2"
+
+    if command -v "$prog" &> /dev/null; then
+        local version=$("$prog" --version 2>&1 | head -n1 || echo "unknown")
+        success "$prog: found ($version)"
+        return 0
+    else
+        if [ "$required" = "required" ]; then
+            error "$prog: NOT FOUND (required)"
+            MISSING=1
+        else
+            warning "$prog: not found (optional)"
+        fi
+        return 1
+    fi
+}
+
+# Required programs
+check_program "$HOST_CC" required
+check_program "make" required
+check_program "sed" required
+check_program "grep" required
+
+# Optional programs
+check_program "dosbox" optional || {
+    if [ "$ENABLE_WRAPPERS" = "yes" ]; then
+        warning "DOSBox not found - wrappers will not work without it"
+    fi
+}
+
+check_program "dos2unix" optional
+
+if [ $MISSING -eq 1 ]; then
+    echo ""
+    error "Required programs are missing. Please install them and try again."
+    exit 1
+fi
+
+echo ""
+
+# =============================================================================
+# Check Source Files
+# =============================================================================
+
+info "Checking source files..."
+
+check_file() {
+    local file="$1"
+    local desc="$2"
+
+    if [ -f "$TOPDIR/$file" ]; then
+        success "$desc: found"
+        return 0
+    else
+        error "$desc: NOT FOUND ($file)"
+        return 1
+    fi
+}
+
+check_file "z80/ZC.C" "ZC driver source"
+check_file "diskA/HITECH/CPP.EXE" "DOS tools"
+check_file "diskA/HITECH/STDIO.H" "Header files"
+check_file "cpm/MAKEFILE" "Runtime sources"
+
+echo ""
+
+# =============================================================================
+# Generate config/paths.mk
+# =============================================================================
+
+info "Generating config/paths.mk..."
+
+sed -e "s|@PREFIX@|$PREFIX|g" \
+    -e "s|@TOPDIR@|$TOPDIR|g" \
+    -e "s|@HOST_CC@|$HOST_CC|g" \
+    -e "s|@ENABLE_WRAPPERS@|$ENABLE_WRAPPERS|g" \
+    -e "s|@ENABLE_NATIVE@|$ENABLE_NATIVE|g" \
+    "$TOPDIR/config/paths.mk.in" > "$TOPDIR/config/paths.mk"
+
+success "config/paths.mk created"
+
+# =============================================================================
+# Generate config/config.h
+# =============================================================================
+
+info "Generating config/config.h..."
+
+sed -e "s|@PREFIX@|$PREFIX|g" \
+    "$TOPDIR/config/config.h.in" > "$TOPDIR/config/config.h"
+
+success "config/config.h created"
+
+# =============================================================================
+# Summary
+# =============================================================================
+
+echo ""
+echo "============================================================"
+echo " Configuration Summary"
+echo "============================================================"
+echo ""
+echo "  Installation prefix:  $PREFIX"
+echo "  Host compiler:        $HOST_CC"
+echo "  DOSBox wrappers:      $ENABLE_WRAPPERS"
+echo "  Native tools:         $ENABLE_NATIVE"
+echo ""
+echo "  Build directory:      $TOPDIR/build"
+echo "  Config files:         $TOPDIR/config/"
+echo ""
+echo "============================================================"
+echo ""
+echo "Configuration complete. Now run:"
+echo ""
+echo "  make              # Build all tools and libraries"
+echo "  make install      # Install to $PREFIX"
+echo "  make check        # Run tests"
+echo ""

@@ -1,0 +1,64 @@
+"4 GOLDEN_T.C
+[v _add `(i 1 ef2 ]
+{
+	[e :U _add ]
+	[v _a `i 1 r1 ]
+	[v _b `i 1 r2 ]
+	[f ]
+	"5
+	[e ) + _a _b ]
+	[e $U 1 ]
+	"6
+	[e :UE 1 ]
+}
+"8
+[v _multiply `(i 1 ef2 ]
+{
+	[e :U _multiply ]
+	[v _a `i 1 r1 ]
+	[v _b `i 1 r2 ]
+	[f ]
+	"9
+	[v _result `i 1 a ]
+	[e = _result -> 0 `i ]
+	"10
+	[e $U 3 ]
+	[e :U 4 ]
+		"11
+		[e = _result + _result _a ]
+		"12
+		[e = _b - _b -> 1 `i ]
+	"13
+	[e :U 3 ]
+	[e $ > _b -> 0 `i 4 ]
+	[e :U 5 ]
+	"14
+	[e ) _result ]
+	[e $U 2 ]
+	"15
+	[e :UE 2 ]
+}
+"17
+[v _main `(i 1 e ]
+{
+	[e :U _main ]
+	[f ]
+	"18
+	[v _x `i 1 a ]
+	[v _y `i 1 a ]
+	[v _sum `i 1 a ]
+	[v _prod `i 1 a ]
+	"19
+	[e = _x -> 5 `i ]
+	"20
+	[e = _y -> 3 `i ]
+	"21
+	[e = _sum ( _add (2 , _x _y ]
+	"22
+	[e = _prod ( _multiply (2 , _x _y ]
+	"23
+	[e ) + - _sum _prod -> 7 `i ]
+	[e $U 6 ]
+	"24
+	[e :UE 6 ]
+}
