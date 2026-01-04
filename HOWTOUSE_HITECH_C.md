@@ -11,7 +11,8 @@
 5. [컴파일 옵션](#컴파일-옵션)
 6. [라이브러리 사용](#라이브러리-사용)
 7. [CP/M 프로그램 실행](#cpm-프로그램-실행)
-8. [문제 해결](#문제-해결)
+8. [MSX 플랫폼 지원](#msx-플랫폼-지원)
+9. [문제 해결](#문제-해결)
 
 ---
 
@@ -372,6 +373,197 @@ zxcc hello
 - SC126
 - Z80-MBC2
 - 기타 Z80 기반 컴퓨터
+
+---
+
+## MSX 플랫폼 지원
+
+HI-TECH Z80 C 컴파일러는 Z80 CPU용 코드를 생성하므로, 같은 Z80을 사용하는 MSX 컴퓨터용 프로그램도 개발할 수 있습니다.
+
+### MSX와 CP/M 호환성
+
+| 구분 | CP/M (현재) | MSX-DOS | MSX ROM |
+|------|-------------|---------|---------|
+| CPU | Z80 | Z80 ✅ | Z80 ✅ |
+| 로드 주소 | 0x100 | 0x100 ✅ | 0x4000/0x8000 |
+| 시스템 콜 | BDOS (0x0005) | BDOS 호환 ✅ | BIOS (다름) |
+| 파일 형식 | .COM | .COM ✅ | .ROM |
+
+### 지원 수준
+
+| 타겟 | 지원 수준 | 설명 |
+|------|----------|------|
+| **MSX-DOS** | ⭐⭐⭐ 높음 | CP/M BDOS 호환, 거의 수정 없이 사용 가능 |
+| **MSX-DOS2** | ⭐⭐ 중간 | 추가 기능 사용 시 일부 수정 필요 |
+| **MSX BIOS** | ⭐ 낮음 | 새 런타임 라이브러리 필요 |
+| **MSX ROM** | ⭐ 낮음 | 상당한 추가 작업 필요 |
+
+### MSX-DOS용 컴파일 (권장)
+
+MSX-DOS는 CP/M과 BDOS 호환이므로, 현재 컴파일 방식을 그대로 사용할 수 있습니다:
+
+```bash
+# CP/M과 동일한 방식으로 컴파일
+cpp hello.c hello.i
+p1 hello.i hello.p1
+cgen hello.p1 hello.as
+optim hello.as hello.opt
+zas hello.opt -ohello.obj
+link -Z -Ptext=0,data,bss -ohello.lnk ZCRTCPM.OBJ hello.obj ZLIBC.LIB
+objtohex -R -B100H hello.lnk HELLO.COM
+
+# MSX-DOS에서 실행
+# A> HELLO
+```
+
+### MSX-DOS 간단한 예제
+
+```c
+/* msxhello.c - MSX-DOS에서 동작하는 Hello World */
+#include <stdio.h>
+
+int main(void) {
+    printf("Hello, MSX World!\n");
+    printf("Running on MSX-DOS\n");
+    return 0;
+}
+```
+
+### MSX-DOS용 컴파일 스크립트
+
+```bash
+#!/bin/bash
+# compile_msx.sh - MSX-DOS COM 파일 컴파일 스크립트
+
+NAME="${1%.c}"
+LIBDIR="${HITECH_DOS:-/usr/local/hitech/dos}"
+
+cpp "$NAME.c" "$NAME.i" && \
+p1 "$NAME.i" "$NAME.p1" && \
+cgen "$NAME.p1" "$NAME.as" && \
+optim "$NAME.as" "$NAME.opt" && \
+zas "$NAME.opt" -o"$NAME.obj" && \
+link -Z -Ptext=0,data,bss -o"$NAME.lnk" \
+    "$LIBDIR/ZCRTCPM.OBJ" "$NAME.obj" "$LIBDIR/ZLIBC.LIB" && \
+objtohex -R -B100H "$NAME.lnk" "$(echo $NAME | tr '[:lower:]' '[:upper:]').COM" && \
+echo "Created: $(echo $NAME | tr '[:lower:]' '[:upper:]').COM" && \
+rm -f "$NAME.i" "$NAME.p1" "$NAME.as" "$NAME.opt" "$NAME.obj" "$NAME.lnk"
+```
+
+### I/O 없는 프로그램 (모든 MSX 타겟)
+
+콘솔/파일 I/O를 사용하지 않는 프로그램은 모든 MSX 환경에서 동작합니다:
+
+```c
+/* calc_msx.c - I/O 없는 계산 프로그램 */
+int factorial(int n) {
+    if (n <= 1) return 1;
+    return n * factorial(n - 1);
+}
+
+int main(void) {
+    int result = factorial(5);  /* 120 */
+    return result;  /* ERRORLEVEL로 확인 가능 */
+}
+```
+
+### 다른 로드 주소 사용
+
+MSX ROM이나 특수 메모리 영역을 사용하려면 `objtohex`의 `-B` 옵션을 변경합니다:
+
+```bash
+# MSX-DOS (0x100) - 기본값
+objtohex -R -B100H program.lnk PROGRAM.COM
+
+# MSX 페이지 1 (0x4000)
+objtohex -R -B4000H program.lnk PROGRAM.BIN
+
+# MSX 페이지 2 (0x8000)
+objtohex -R -B8000H program.lnk PROGRAM.BIN
+```
+
+**주의**: 로드 주소를 변경하면 스타트업 코드(CRT)도 해당 주소에 맞게 수정해야 합니다.
+
+### MSX 에뮬레이터에서 테스트
+
+#### openMSX (권장)
+
+```bash
+# 설치 (Ubuntu/Debian)
+sudo apt install openmsx
+
+# MSX-DOS 디스크 이미지에 COM 파일 복사 후 실행
+openmsx -diska /path/to/msxdos.dsk
+```
+
+#### WebMSX
+
+온라인에서 바로 테스트: https://webmsx.org/
+- MSX-DOS 디스크 이미지를 드래그 앤 드롭
+- COM 파일 실행
+
+#### fMSX
+
+```bash
+# 설치
+sudo apt install fmsx
+
+# 실행
+fmsx -diska msxdos.dsk
+```
+
+### MSX 전용 기능 사용 (고급)
+
+MSX 고유 기능(VDP, PSG, 슬롯 등)을 사용하려면 직접 BIOS를 호출해야 합니다:
+
+```c
+/* msx_bios.h - MSX BIOS 호출 예시 (인라인 어셈블리 필요) */
+
+/* CHPUT - 문자 출력 (BIOS 0x00A2) */
+void msx_putchar(char c) {
+#asm
+    ld a,(ix+4)     ; 첫 번째 인자
+    call 0x00A2     ; CHPUT
+#endasm
+}
+
+/* CHGET - 문자 입력 (BIOS 0x009F) */
+char msx_getchar(void) {
+#asm
+    call 0x009F     ; CHGET
+    ld l,a
+    ld h,0
+#endasm
+}
+```
+
+### MSX 개발 시 제한사항
+
+| 제한사항 | 설명 | 해결 방법 |
+|---------|------|----------|
+| 콘솔 I/O | `printf`/`scanf`는 BDOS 사용 | MSX-DOS에서만 사용, 또는 BIOS 래퍼 작성 |
+| 파일 I/O | `fopen`/`fread`는 BDOS 사용 | MSX-DOS에서만 사용 |
+| 메모리 크기 | TPA 약 60KB 제한 | 대형 프로그램은 오버레이 사용 |
+| VDP/PSG | 직접 지원 안 함 | 인라인 어셈블리로 BIOS 호출 |
+
+### MSX 개발 로드맵
+
+현재 상태에서 MSX 지원을 확장하려면:
+
+1. **Phase 1** (현재 가능): MSX-DOS COM 프로그램
+2. **Phase 2** (추가 작업 필요): MSX BIOS 래퍼 라이브러리
+3. **Phase 3** (상당한 작업 필요): MSX ROM 카트리지
+
+### 참고: MSX 메모리 맵
+
+```
+0x0000-0x3FFF : 페이지 0 (BIOS ROM / RAM)
+0x4000-0x7FFF : 페이지 1 (기본 RAM / 카트리지)
+0x8000-0xBFFF : 페이지 2 (RAM / 카트리지)
+0xC000-0xFFFF : 페이지 3 (RAM, 작업 영역)
+
+MSX-DOS TPA: 0x0100-0xXXXX (가용 메모리 상단까지)
+```
 
 ---
 
