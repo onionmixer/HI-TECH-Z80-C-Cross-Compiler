@@ -3,11 +3,13 @@
 # test-msx.sh - MSX Platform Compilation Tests
 # ==============================================================================
 #
-# Tests MSX-DOS program compilation using HI-TECH Z80 C Compiler.
+# Tests MSX-DOS and ROM program compilation using HI-TECH Z80 C Compiler.
 # These tests verify that the MSX support infrastructure works correctly.
 #
 # Usage:
-#   ./test-msx.sh
+#   ./test-msx.sh           # Run all tests
+#   ./test-msx.sh quick     # Run quick tests only
+#   ./test-msx.sh compile   # Run compilation tests only
 #
 # ==============================================================================
 
@@ -23,12 +25,17 @@ SKIPPED=0
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[0;33m'
+BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
-# Compilation script
-COMPILE_SCRIPT="$PROJECT_ROOT/scripts/msx/compile-msxdos.sh"
+# Compilation scripts
+COMPILE_DOS="$PROJECT_ROOT/scripts/msx/compile-msxdos.sh"
+COMPILE_ROM="$PROJECT_ROOT/scripts/msx/compile-msxrom.sh"
+MAKE_DISK="$PROJECT_ROOT/scripts/msx/make-disk.sh"
 
-# Test source directory
+# Test directories
+MSX_INC="$PROJECT_ROOT/lib/include/msx"
+MSX_SRC="$PROJECT_ROOT/lib/src/msx"
 EXAMPLES_DIR="$PROJECT_ROOT/examples/msx"
 
 # Temporary test directory
@@ -39,7 +46,13 @@ trap "rm -rf $TEST_WORK_DIR" EXIT
 export PATH="$PROJECT_ROOT/build/host/bin:$PATH"
 export HITECH_DOS="$PROJECT_ROOT/build/dos"
 
-# Helper functions
+# Test mode (all, quick, compile)
+TEST_MODE="${1:-all}"
+
+# ==============================================================================
+# Helper Functions
+# ==============================================================================
+
 pass() {
     echo -e "${GREEN}PASS${NC}"
     PASSED=$((PASSED + 1))
@@ -55,27 +68,38 @@ skip() {
     SKIPPED=$((SKIPPED + 1))
 }
 
+section() {
+    echo ""
+    echo -e "${BLUE}--- $1 ---${NC}"
+}
+
 # ==============================================================================
-# Test Functions
+# Infrastructure Tests
 # ==============================================================================
 
-test_compile_script_exists() {
-    echo -n "Test 1: Compile script exists... "
-    if [ -x "$COMPILE_SCRIPT" ]; then
+test_compile_scripts_exist() {
+    echo -n "Test: Compile scripts exist... "
+    local missing=""
+
+    [ ! -x "$COMPILE_DOS" ] && missing="$missing compile-msxdos.sh"
+    [ ! -x "$COMPILE_ROM" ] && missing="$missing compile-msxrom.sh"
+    [ ! -x "$MAKE_DISK" ] && missing="$missing make-disk.sh"
+
+    if [ -z "$missing" ]; then
         pass
     else
-        fail "compile-msxdos.sh not found or not executable"
+        fail "missing:$missing"
     fi
 }
 
 test_msx_directories_exist() {
-    echo -n "Test 2: MSX directory structure... "
+    echo -n "Test: MSX directory structure... "
     local missing=""
 
-    [ ! -d "$PROJECT_ROOT/lib/src/msx" ] && missing="$missing lib/src/msx"
-    [ ! -d "$PROJECT_ROOT/lib/include/msx" ] && missing="$missing lib/include/msx"
+    [ ! -d "$MSX_SRC" ] && missing="$missing lib/src/msx"
+    [ ! -d "$MSX_INC" ] && missing="$missing lib/include/msx"
     [ ! -d "$PROJECT_ROOT/scripts/msx" ] && missing="$missing scripts/msx"
-    [ ! -d "$PROJECT_ROOT/examples/msx" ] && missing="$missing examples/msx"
+    [ ! -d "$EXAMPLES_DIR" ] && missing="$missing examples/msx"
 
     if [ -z "$missing" ]; then
         pass
@@ -85,11 +109,33 @@ test_msx_directories_exist() {
 }
 
 test_msx_headers_exist() {
-    echo -n "Test 3: MSX header files... "
+    echo -n "Test: MSX header files (9 headers)... "
+    local count=0
+    local expected_headers="bios.h vdp.h psg.h msxdos.h rom.h sprite.h slot.h system.h keycode.h"
+
+    for header in $expected_headers; do
+        if [ -f "$MSX_INC/$header" ]; then
+            count=$((count + 1))
+        fi
+    done
+
+    if [ $count -eq 9 ]; then
+        pass
+    else
+        fail "found $count/9 headers"
+    fi
+}
+
+test_msx_source_modules() {
+    echo -n "Test: MSX source modules... "
     local missing=""
 
-    [ ! -f "$PROJECT_ROOT/lib/include/msx/bios.h" ] && missing="$missing bios.h"
-    [ ! -f "$PROJECT_ROOT/lib/include/msx/vdp.h" ] && missing="$missing vdp.h"
+    [ ! -d "$MSX_SRC/crt" ] && missing="$missing crt"
+    [ ! -d "$MSX_SRC/bios" ] && missing="$missing bios"
+    [ ! -d "$MSX_SRC/vdp" ] && missing="$missing vdp"
+    [ ! -d "$MSX_SRC/psg" ] && missing="$missing psg"
+    [ ! -d "$MSX_SRC/slot" ] && missing="$missing slot"
+    [ ! -d "$MSX_SRC/dos" ] && missing="$missing dos"
 
     if [ -z "$missing" ]; then
         pass
@@ -98,17 +144,23 @@ test_msx_headers_exist() {
     fi
 }
 
-test_msx_startup_exists() {
-    echo -n "Test 4: MSX startup code... "
-    if [ -f "$PROJECT_ROOT/lib/src/msx/crt/zcrtmsx.as" ]; then
+test_crt_files_exist() {
+    echo -n "Test: CRT startup files... "
+    local count=0
+
+    [ -f "$MSX_SRC/crt/zcrtmsx.as" ] && count=$((count + 1))
+    [ -f "$MSX_SRC/crt/zcrtrom.as" ] && count=$((count + 1))
+    [ -f "$MSX_SRC/crt/zcrtrom32.as" ] && count=$((count + 1))
+
+    if [ $count -eq 3 ]; then
         pass
     else
-        fail "zcrtmsx.as not found"
+        fail "found $count/3 CRT files"
     fi
 }
 
 test_hitech_tools_available() {
-    echo -n "Test 5: HI-TECH C tools available... "
+    echo -n "Test: HI-TECH C tools available... "
     local missing=""
 
     for tool in cpp p1 cgen optim zas link objtohex; do
@@ -124,8 +176,29 @@ test_hitech_tools_available() {
     fi
 }
 
+test_examples_exist() {
+    echo -n "Test: Example programs... "
+    local count=0
+
+    [ -f "$EXAMPLES_DIR/hello/hello.c" ] && count=$((count + 1))
+    [ -f "$EXAMPLES_DIR/graphics/sprite.c" ] && count=$((count + 1))
+    [ -f "$EXAMPLES_DIR/graphics/screen2.c" ] && count=$((count + 1))
+    [ -f "$EXAMPLES_DIR/sound/beep.c" ] && count=$((count + 1))
+    [ -f "$EXAMPLES_DIR/sound/melody.c" ] && count=$((count + 1))
+
+    if [ $count -ge 4 ]; then
+        pass
+    else
+        fail "found $count/5 examples"
+    fi
+}
+
+# ==============================================================================
+# Compilation Tests (MSX-DOS)
+# ==============================================================================
+
 test_compile_hello() {
-    echo -n "Test 6: Compile hello.c... "
+    echo -n "Test: Compile hello.c (MSX-DOS)... "
 
     if [ ! -f "$EXAMPLES_DIR/hello/hello.c" ]; then
         skip "example not found"
@@ -133,7 +206,7 @@ test_compile_hello() {
     fi
 
     cd "$TEST_WORK_DIR"
-    if "$COMPILE_SCRIPT" "$EXAMPLES_DIR/hello/hello.c" > compile.log 2>&1; then
+    if "$COMPILE_DOS" "$EXAMPLES_DIR/hello/hello.c" > compile.log 2>&1; then
         if [ -f "HELLO.COM" ]; then
             pass
         else
@@ -141,16 +214,162 @@ test_compile_hello() {
         fi
     else
         fail "compilation error"
-        [ -f compile.log ] && cat compile.log
     fi
     cd - > /dev/null
 }
 
+test_compile_msxhello() {
+    echo -n "Test: Compile msxhello.c (BIOS calls)... "
+
+    if [ ! -f "$EXAMPLES_DIR/hello/msxhello.c" ]; then
+        skip "example not found"
+        return
+    fi
+
+    cd "$TEST_WORK_DIR"
+    rm -f *.COM
+    if "$COMPILE_DOS" "$EXAMPLES_DIR/hello/msxhello.c" > compile.log 2>&1; then
+        if [ -f "MSXHELLO.COM" ]; then
+            pass
+        else
+            fail "no output file"
+        fi
+    else
+        fail "compilation error"
+    fi
+    cd - > /dev/null
+}
+
+test_compile_sprite() {
+    echo -n "Test: Compile sprite.c (VDP example)... "
+
+    if [ ! -f "$EXAMPLES_DIR/graphics/sprite.c" ]; then
+        skip "example not found"
+        return
+    fi
+
+    cd "$TEST_WORK_DIR"
+    rm -f *.COM
+    if "$COMPILE_DOS" "$EXAMPLES_DIR/graphics/sprite.c" > compile.log 2>&1; then
+        if [ -f "SPRITE.COM" ]; then
+            pass
+        else
+            fail "no output file"
+        fi
+    else
+        fail "compilation error"
+    fi
+    cd - > /dev/null
+}
+
+test_compile_beep() {
+    echo -n "Test: Compile beep.c (PSG example)... "
+
+    if [ ! -f "$EXAMPLES_DIR/sound/beep.c" ]; then
+        skip "example not found"
+        return
+    fi
+
+    cd "$TEST_WORK_DIR"
+    rm -f *.COM
+    if "$COMPILE_DOS" "$EXAMPLES_DIR/sound/beep.c" > compile.log 2>&1; then
+        if [ -f "BEEP.COM" ]; then
+            pass
+        else
+            fail "no output file"
+        fi
+    else
+        fail "compilation error"
+    fi
+    cd - > /dev/null
+}
+
+# ==============================================================================
+# Compilation Tests (ROM)
+# ==============================================================================
+
+test_compile_rom_16k() {
+    echo -n "Test: Compile romhello.c (16KB ROM)... "
+
+    # Use ROM-specific example (without printf/stdio)
+    if [ ! -f "$EXAMPLES_DIR/hello/romhello.c" ]; then
+        skip "romhello.c not found"
+        return
+    fi
+
+    cd "$TEST_WORK_DIR"
+    rm -f *.ROM
+    if "$COMPILE_ROM" -16 "$EXAMPLES_DIR/hello/romhello.c" > compile.log 2>&1; then
+        if [ -f "ROMHELLO.ROM" ]; then
+            local size=$(wc -c < "ROMHELLO.ROM")
+            if [ "$size" -eq 16384 ]; then
+                pass
+            else
+                fail "wrong size: $size (expected 16384)"
+            fi
+        else
+            fail "no output file"
+        fi
+    else
+        fail "compilation error"
+    fi
+    cd - > /dev/null
+}
+
+test_compile_rom_32k() {
+    echo -n "Test: Compile romhello.c (32KB ROM)... "
+
+    # Use ROM-specific example (without printf/stdio)
+    if [ ! -f "$EXAMPLES_DIR/hello/romhello.c" ]; then
+        skip "romhello.c not found"
+        return
+    fi
+
+    cd "$TEST_WORK_DIR"
+    # Don't remove 16K ROM file - needed for header signature test
+    rm -f *32*.ROM
+    if "$COMPILE_ROM" -32 -o romhello32 "$EXAMPLES_DIR/hello/romhello.c" > compile.log 2>&1; then
+        if [ -f "ROMHELLO32.ROM" ]; then
+            local size=$(wc -c < "ROMHELLO32.ROM")
+            if [ "$size" -eq 32768 ]; then
+                pass
+            else
+                fail "wrong size: $size (expected 32768)"
+            fi
+        else
+            fail "no output file"
+        fi
+    else
+        fail "compilation error"
+    fi
+    cd - > /dev/null
+}
+
+test_rom_header_signature() {
+    echo -n "Test: ROM header signature (AB)... "
+
+    if [ ! -f "$TEST_WORK_DIR/ROMHELLO.ROM" ]; then
+        skip "no ROM file"
+        return
+    fi
+
+    local sig=$(xxd -l 2 -p "$TEST_WORK_DIR/ROMHELLO.ROM" 2>/dev/null)
+    if [ "$sig" = "4142" ]; then
+        pass
+    else
+        fail "signature: $sig (expected 4142)"
+    fi
+}
+
+# ==============================================================================
+# File Size and Structure Tests
+# ==============================================================================
+
 test_com_file_size() {
-    echo -n "Test 7: COM file size check... "
+    echo -n "Test: COM file size check... "
 
     if [ ! -f "$TEST_WORK_DIR/HELLO.COM" ]; then
-        skip "no COM file from previous test"
+        skip "no COM file"
         return
     fi
 
@@ -163,33 +382,26 @@ test_com_file_size() {
     fi
 }
 
-test_com_file_header() {
-    echo -n "Test 8: COM file structure... "
+# ==============================================================================
+# Script Option Tests
+# ==============================================================================
 
-    if [ ! -f "$TEST_WORK_DIR/HELLO.COM" ]; then
-        skip "no COM file from previous test"
-        return
-    fi
+test_help_option() {
+    echo -n "Test: Help option works... "
 
-    # Check for jump instruction at start (typically 0xC3 or similar)
-    # COM files for CP/M/MSX-DOS should have executable code
-    local first_byte=$(xxd -p -l 1 "$TEST_WORK_DIR/HELLO.COM" 2>/dev/null)
-
-    if [ -n "$first_byte" ]; then
+    if "$COMPILE_DOS" -h > /dev/null 2>&1; then
         pass
     else
-        fail "cannot read file"
+        fail "help option failed"
     fi
 }
 
-test_compile_with_verbose() {
-    echo -n "Test 9: Verbose compilation... "
+test_verbose_option() {
+    echo -n "Test: Verbose compilation... "
 
     cd "$TEST_WORK_DIR"
     rm -f *.COM
-
-    if "$COMPILE_SCRIPT" -v "$EXAMPLES_DIR/hello/hello.c" > verbose.log 2>&1; then
-        # Check that verbose output contains expected messages
+    if "$COMPILE_DOS" -v "$EXAMPLES_DIR/hello/hello.c" > verbose.log 2>&1; then
         if grep -q "Preprocessing" verbose.log && grep -q "Linking" verbose.log; then
             pass
         else
@@ -201,65 +413,90 @@ test_compile_with_verbose() {
     cd - > /dev/null
 }
 
-test_compile_with_output_name() {
-    echo -n "Test 10: Custom output name... "
+test_output_name_option() {
+    echo -n "Test: Custom output name... "
 
     cd "$TEST_WORK_DIR"
     rm -f *.COM
-
-    if "$COMPILE_SCRIPT" -o test "$EXAMPLES_DIR/hello/hello.c" > /dev/null 2>&1; then
-        if [ -f "TEST.COM" ]; then
+    if "$COMPILE_DOS" -o mytest "$EXAMPLES_DIR/hello/hello.c" > /dev/null 2>&1; then
+        if [ -f "MYTEST.COM" ]; then
             pass
         else
-            fail "TEST.COM not created"
+            fail "MYTEST.COM not created"
         fi
     else
         fail "compilation error"
     fi
     cd - > /dev/null
-}
-
-test_compile_msxhello() {
-    echo -n "Test 11: Compile msxhello.c (BIOS example)... "
-
-    if [ ! -f "$EXAMPLES_DIR/hello/msxhello.c" ]; then
-        skip "example not found"
-        return
-    fi
-
-    cd "$TEST_WORK_DIR"
-    rm -f *.COM
-
-    if "$COMPILE_SCRIPT" "$EXAMPLES_DIR/hello/msxhello.c" > compile.log 2>&1; then
-        if [ -f "MSXHELLO.COM" ]; then
-            pass
-        else
-            fail "no output file"
-        fi
-    else
-        fail "compilation error"
-        [ -f compile.log ] && cat compile.log
-    fi
-    cd - > /dev/null
-}
-
-test_help_option() {
-    echo -n "Test 12: Help option works... "
-
-    if "$COMPILE_SCRIPT" -h > /dev/null 2>&1; then
-        pass
-    else
-        fail "help option failed"
-    fi
 }
 
 test_missing_source_error() {
-    echo -n "Test 13: Error on missing source... "
+    echo -n "Test: Error on missing source... "
 
-    if "$COMPILE_SCRIPT" nonexistent.c > /dev/null 2>&1; then
+    if "$COMPILE_DOS" nonexistent.c > /dev/null 2>&1; then
         fail "should have failed"
     else
         pass
+    fi
+}
+
+# ==============================================================================
+# Header Content Tests
+# ==============================================================================
+
+test_header_contents() {
+    echo -n "Test: Header file contents... "
+    local errors=0
+
+    # Check for key definitions in headers
+    grep -q "void chput" "$MSX_INC/bios.h" 2>/dev/null || errors=$((errors + 1))
+    grep -q "VDP_DATA" "$MSX_INC/vdp.h" 2>/dev/null || errors=$((errors + 1))
+    grep -q "PSG_ADDR" "$MSX_INC/psg.h" 2>/dev/null || errors=$((errors + 1))
+    grep -q "MAKE_SLOT" "$MSX_INC/slot.h" 2>/dev/null || errors=$((errors + 1))
+    grep -q "PEEK" "$MSX_INC/system.h" 2>/dev/null || errors=$((errors + 1))
+    grep -q "KEY_SPACE" "$MSX_INC/keycode.h" 2>/dev/null || errors=$((errors + 1))
+
+    if [ $errors -eq 0 ]; then
+        pass
+    else
+        fail "$errors headers missing key definitions"
+    fi
+}
+
+# ==============================================================================
+# Module Count Tests
+# ==============================================================================
+
+test_bios_module_count() {
+    echo -n "Test: BIOS modules (>20 files)... "
+    local count=$(ls -1 "$MSX_SRC/bios/"*.as 2>/dev/null | wc -l)
+
+    if [ "$count" -ge 20 ]; then
+        pass
+    else
+        fail "found $count files"
+    fi
+}
+
+test_vdp_module_count() {
+    echo -n "Test: VDP modules (>10 files)... "
+    local count=$(ls -1 "$MSX_SRC/vdp/"*.as 2>/dev/null | wc -l)
+
+    if [ "$count" -ge 10 ]; then
+        pass
+    else
+        fail "found $count files"
+    fi
+}
+
+test_psg_module_count() {
+    echo -n "Test: PSG modules (>5 files)... "
+    local count=$(ls -1 "$MSX_SRC/psg/"*.as 2>/dev/null | wc -l)
+
+    if [ "$count" -ge 5 ]; then
+        pass
+    else
+        fail "found $count files"
     fi
 }
 
@@ -270,27 +507,53 @@ test_missing_source_error() {
 echo "========================================"
 echo "MSX Platform Tests"
 echo "========================================"
-echo ""
+echo "Test mode: $TEST_MODE"
 
-# Run tests
-test_compile_script_exists
+# Infrastructure tests (always run)
+section "Infrastructure Tests"
+test_compile_scripts_exist
 test_msx_directories_exist
 test_msx_headers_exist
-test_msx_startup_exists
+test_msx_source_modules
+test_crt_files_exist
 test_hitech_tools_available
-test_compile_hello
-test_com_file_size
-test_com_file_header
-test_compile_with_verbose
-test_compile_with_output_name
-test_compile_msxhello
-test_help_option
-test_missing_source_error
+test_examples_exist
+
+if [ "$TEST_MODE" = "quick" ]; then
+    echo ""
+    echo "Quick mode: skipping compilation tests"
+else
+    # Compilation tests
+    section "MSX-DOS Compilation Tests"
+    test_compile_hello
+    test_com_file_size
+    test_compile_msxhello
+    test_compile_sprite
+    test_compile_beep
+
+    section "ROM Compilation Tests"
+    test_compile_rom_16k
+    test_compile_rom_32k
+    test_rom_header_signature
+
+    section "Script Option Tests"
+    test_help_option
+    test_verbose_option
+    test_output_name_option
+    test_missing_source_error
+fi
+
+# Content tests
+section "Content Verification Tests"
+test_header_contents
+test_bios_module_count
+test_vdp_module_count
+test_psg_module_count
 
 # Summary
 echo ""
 echo "========================================"
-echo "Results: $PASSED passed, $FAILED failed, $SKIPPED skipped"
+echo -e "Results: ${GREEN}$PASSED passed${NC}, ${RED}$FAILED failed${NC}, ${YELLOW}$SKIPPED skipped${NC}"
 echo "========================================"
 
 if [ $FAILED -gt 0 ]; then

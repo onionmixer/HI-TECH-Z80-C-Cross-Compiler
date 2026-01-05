@@ -9,7 +9,7 @@
 ;
 ; Usage:
 ;   Link with: -Z -Ptext=4000h,data=0C000h,bss
-;   Convert: objtohex -R4000h-7FFFh output.lnk output.hex
+;   Convert: objtohex -R -B4000H output.lnk output.rom
 ;
 ; This startup code:
 ; - Sets up ROM header for MSX BIOS detection
@@ -17,12 +17,13 @@
 ; - Calls main()
 ; - Loops forever on return
 
+	psect	text,global,pure
+	psect	data,global
+	psect	bss,global
+
 	psect	text
 
-	global	start
-	global	_main
-	global	csv
-	global	cret
+	global	start,_main,_exit,__Hbss,__Lbss,csv,cret
 
 ; ============================================
 ; ROM Header (16 bytes, placed at 0x4000 by linker)
@@ -52,12 +53,32 @@ start:
 	; Setup stack in main RAM (page 3)
 	ld	sp,0F380h	; Safe stack location
 
+	; Clear BSS section
+	ld	de,__Lbss	; Start of BSS
+	ld	hl,__Hbss	; End of BSS
+	or	a
+	sbc	hl,de		; Calculate size
+	jr	z,skip_bss	; Skip if size is 0
+	ld	c,l
+	ld	b,h
+	dec	bc
+	ld	l,e
+	ld	h,d
+	inc	de
+	ld	(hl),0
+	ldir
+skip_bss:
+
 	; Enable interrupts
 	ei
 
 	; Call main()
 	call	_main
 
+	; Fall through to _exit
+
+; _exit - ROM exit (just loops forever)
+_exit:
 	; Restore slot configuration
 	pop	af
 	out	(0A8h),a
@@ -84,4 +105,4 @@ cret:
 	pop	ix
 	ret
 
-	end
+	end	start

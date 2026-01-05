@@ -9,16 +9,17 @@
 ;
 ; Usage:
 ;   Link with: -Z -Ptext=4000h,data=0C000h,bss
-;   Convert: objtohex -R4000h-BFFFh output.lnk output.hex
+;   Convert: objtohex output.lnk output.hex then hex2bin
 ;
 ; 32KB ROM uses both page 1 and page 2
 
+	psect	text,global,pure
+	psect	data,global
+	psect	bss,global
+
 	psect	text
 
-	global	start
-	global	_main
-	global	csv
-	global	cret
+	global	start,_main,_exit,__Hbss,__Lbss,csv,cret
 
 ; ============================================
 ; ROM Header (16 bytes, placed at 0x4000 by linker)
@@ -72,11 +73,31 @@ start:
 	; Setup stack in main RAM (page 3)
 	ld	sp,0F380h
 
+	; Clear BSS section
+	ld	de,__Lbss	; Start of BSS
+	ld	hl,__Hbss	; End of BSS
+	or	a
+	sbc	hl,de		; Calculate size
+	jr	z,skip_bss	; Skip if size is 0
+	ld	c,l
+	ld	b,h
+	dec	bc
+	ld	l,e
+	ld	h,d
+	inc	de
+	ld	(hl),0
+	ldir
+skip_bss:
+
 	ei
 
 	; Call main()
 	call	_main
 
+	; Fall through to _exit
+
+; _exit - ROM exit (just loops forever)
+_exit:
 	; Restore slot and loop
 	pop	af
 hang:
@@ -134,4 +155,4 @@ cret:
 	pop	ix
 	ret
 
-	end
+	end	start
