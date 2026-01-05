@@ -165,6 +165,19 @@ void dos2_set_time(MSXDOS_TIME *time);
 int dos2_getenv(char *name, char *buf, int maxlen);
 int dos2_setenv(char *name, char *value);
 
+/* Directory functions (DOS2 only) */
+int dos2_mkdir(char *path);             /* Create directory */
+int dos2_rmdir(char *path);             /* Remove directory */
+int dos2_chdir(char *path);             /* Change directory */
+int dos2_getcwd(char *buf, int maxlen); /* Get current directory */
+
+/* Memory mapper (DOS2 only) */
+int dos2_get_mapper_info(void);         /* Get mapper info */
+int dos2_alloc_segment(void);           /* Allocate segment */
+void dos2_free_segment(int segment);    /* Free segment */
+void dos2_put_segment(int page, int segment);  /* Put segment in page */
+int dos2_get_segment(int page);         /* Get segment from page */
+
 /* ============================================
  * Error Codes
  * ============================================ */

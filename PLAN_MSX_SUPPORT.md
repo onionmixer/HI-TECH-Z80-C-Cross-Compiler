@@ -65,7 +65,7 @@ tests/
 
 ## 4. 개발 단계
 
-### Phase 1: MSX-DOS 기본 지원 (8-16시간)
+### Phase 1: MSX-DOS 기본 지원 (8-16시간) ✅ 완료
 
 #### 1.1 MSX-DOS 스타트업 코드
 ```
@@ -93,7 +93,7 @@ scripts/msx/
 - Hello World 컴파일
 - openMSX에서 실행 확인
 
-### Phase 2: MSX BIOS 래퍼 (16-24시간)
+### Phase 2: MSX BIOS 래퍼 (16-24시간) ✅ 완료
 
 #### 2.1 BIOS 함수 래퍼
 ```
@@ -116,7 +116,7 @@ lib/include/msx/
 └── keycode.h       # 키 코드 정의
 ```
 
-### Phase 3: VDP 지원 (16-24시간)
+### Phase 3: VDP 지원 (16-24시간) ✅ 완료
 
 #### 3.1 VDP 함수
 ```
@@ -138,7 +138,7 @@ lib/include/msx/
 └── sprite.h        # 스프라이트 구조체
 ```
 
-### Phase 4: PSG 사운드 (8-16시간)
+### Phase 4: PSG 사운드 (8-16시간) ✅ 완료
 
 #### 4.1 PSG 함수
 ```
@@ -151,7 +151,7 @@ lib/src/msx/psg/
 └── psg_env.c       # 엔벨로프
 ```
 
-### Phase 5: MSX-DOS2 확장 (8-16시간)
+### Phase 5: MSX-DOS2 확장 (8-16시간) ✅ 완료
 
 #### 5.1 DOS2 함수
 ```
@@ -162,7 +162,7 @@ lib/src/msx/dos/
 └── dos2_mapper.c   # 메모리 매퍼
 ```
 
-### Phase 6: ROM 카트리지 지원 (24-40시간)
+### Phase 6: ROM 카트리지 지원 (24-40시간) ✅ 완료
 
 #### 6.1 ROM 스타트업
 ```
