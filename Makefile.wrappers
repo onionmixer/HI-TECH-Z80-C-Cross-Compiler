@@ -26,77 +26,81 @@ all: $(WRAPPER_DIR)/dosbox-common.sh $(WRAPPERS)
 $(WRAPPER_DIR)/dosbox-common.sh:
 	@mkdir -p $(WRAPPER_DIR)
 	@echo "Generating dosbox-common.sh"
-	@cat > $@ << 'EOFCOMMON'
-#!/bin/bash
-# DOSBox wrapper common functions
-# Auto-generated - do not edit
-
-# Get DOS directory
-HITECH_DOS="$${HITECH_DOS:-$${HITECH:-/usr/local/hitech}/dos}"
-
-# Check DOSBox
-check_dosbox() {
-    if ! command -v dosbox &> /dev/null; then
-        echo "Error: DOSBox not found. Please install dosbox." >&2
-        exit 1
-    fi
-}
-
-# Create temp working directory
-create_workdir() {
-    WORKDIR=$$(mktemp -d)
-    trap "rm -rf $$WORKDIR" EXIT
-}
-
-# Run DOSBox with command
-run_dos() {
-    local exe="$$1"
-    shift
-    local args="$$@"
-
-    # Create DOSBox config
-    local conf="$$WORKDIR/dosbox.conf"
-    cat > "$$conf" << EOF
-[sdl]
-output=surface
-fullscreen=false
-
-[cpu]
-cycles=max
-
-[autoexec]
-@echo off
-mount C "$$HITECH_DOS"
-mount D "$$WORKDIR"
-D:
-C:\\$$exe $$args
-exit
-EOF
-
-    # Run DOSBox silently
-    dosbox -conf "$$conf" -noconsole 2>/dev/null
-}
-
-# Copy input file to workdir, converting path
-prepare_input() {
-    local src="$$1"
-    local dst="$$WORKDIR/$$(basename "$$src")"
-    cp "$$src" "$$dst"
-    echo "$$(basename "$$src")"
-}
-
-# Copy output file from workdir
-retrieve_output() {
-    local pattern="$$1"
-    local dst="$$2"
-    local src=$$(ls "$$WORKDIR"/$$pattern 2>/dev/null | head -1)
-    if [ -n "$$src" ] && [ -f "$$src" ]; then
-        cp "$$src" "$$dst"
-        return 0
-    fi
-    return 1
-}
-EOFCOMMON
+	@echo '#!/bin/bash' > $@
+	@echo '# DOSBox wrapper common functions' >> $@
+	@echo '# Auto-generated - do not edit' >> $@
+	@echo '' >> $@
+	@echo '# Get DOS directory' >> $@
+	@echo 'HITECH_DOS="$${HITECH_DOS:-$${HITECH:-/usr/local/hitech}/dos}"' >> $@
+	@echo '' >> $@
+	@echo '# Check DOSBox' >> $@
+	@echo 'check_dosbox() {' >> $@
+	@echo '    if ! command -v dosbox &> /dev/null; then' >> $@
+	@echo '        echo "Error: DOSBox not found. Please install dosbox." >&2' >> $@
+	@echo '        exit 1' >> $@
+	@echo '    fi' >> $@
+	@echo '    # Check for xvfb-run (for headless operation)' >> $@
+	@echo '    if command -v xvfb-run &> /dev/null; then' >> $@
+	@echo '        DOSBOX_CMD="xvfb-run -a dosbox"' >> $@
+	@echo '    else' >> $@
+	@echo '        DOSBOX_CMD="dosbox"' >> $@
+	@echo '    fi' >> $@
+	@echo '}' >> $@
+	@echo '' >> $@
+	@echo '# Create temp working directory' >> $@
+	@echo 'create_workdir() {' >> $@
+	@echo '    WORKDIR=$$(mktemp -d)' >> $@
+	@echo '    trap "rm -rf $$WORKDIR" EXIT' >> $@
+	@echo '}' >> $@
+	@echo '' >> $@
+	@echo '# Run DOSBox with command' >> $@
+	@echo 'run_dos() {' >> $@
+	@echo '    local exe="$$1"' >> $@
+	@echo '    shift' >> $@
+	@echo '    local args="$$@"' >> $@
+	@echo '' >> $@
+	@echo '    # Create DOSBox config' >> $@
+	@echo '    local conf="$$WORKDIR/dosbox.conf"' >> $@
+	@echo '    cat > "$$conf" << EOF' >> $@
+	@echo '[sdl]' >> $@
+	@echo 'output=surface' >> $@
+	@echo 'fullscreen=false' >> $@
+	@echo '' >> $@
+	@echo '[cpu]' >> $@
+	@echo 'cycles=max' >> $@
+	@echo '' >> $@
+	@echo '[autoexec]' >> $@
+	@echo '@echo off' >> $@
+	@echo 'mount C "$$HITECH_DOS"' >> $@
+	@echo 'mount D "$$WORKDIR"' >> $@
+	@echo 'D:' >> $@
+	@echo 'C:\\\\$$exe $$args' >> $@
+	@echo 'exit' >> $@
+	@echo 'EOF' >> $@
+	@echo '' >> $@
+	@echo '    # Run DOSBox silently' >> $@
+	@echo '    $$DOSBOX_CMD -conf "$$conf" -noconsole 2>/dev/null' >> $@
+	@echo '}' >> $@
+	@echo '' >> $@
+	@echo '# Copy input file to workdir, converting path' >> $@
+	@echo 'prepare_input() {' >> $@
+	@echo '    local src="$$1"' >> $@
+	@echo '    local dst="$$WORKDIR/$$(basename "$$src")"' >> $@
+	@echo '    cp "$$src" "$$dst"' >> $@
+	@echo '    echo "$$(basename "$$src")"' >> $@
+	@echo '}' >> $@
+	@echo '' >> $@
+	@echo '# Copy output file from workdir' >> $@
+	@echo 'retrieve_output() {' >> $@
+	@echo '    local pattern="$$1"' >> $@
+	@echo '    local dst="$$2"' >> $@
+	@echo '    local src=$$(ls "$$WORKDIR"/$$pattern 2>/dev/null | head -1)' >> $@
+	@echo '    if [ -n "$$src" ] && [ -f "$$src" ]; then' >> $@
+	@echo '        cp "$$src" "$$dst"' >> $@
+	@echo '        return 0' >> $@
+	@echo '    fi' >> $@
+	@echo '    return 1' >> $@
+	@echo '}' >> $@
 	@chmod +x $@
 
 # Generic wrapper template
@@ -165,8 +169,15 @@ $(WRAPPER_DIR)/p1.sh:
 	@echo '#!/bin/bash' > $@
 	@echo 'source "$$(dirname "$$0")/dosbox-common.sh"' >> $@
 	@echo 'check_dosbox && create_workdir' >> $@
-	@echo 'for arg in "$$@"; do [ -f "$$arg" ] && prepare_input "$$arg"; done' >> $@
-	@echo 'run_dos "P1.EXE" "$$@"' >> $@
+	@echo 'DOS_ARGS=""' >> $@
+	@echo 'for arg in "$$@"; do' >> $@
+	@echo '    if [ -f "$$arg" ]; then' >> $@
+	@echo '        DOS_ARGS="$$DOS_ARGS $$(prepare_input "$$arg")"' >> $@
+	@echo '    else' >> $@
+	@echo '        DOS_ARGS="$$DOS_ARGS $$arg"' >> $@
+	@echo '    fi' >> $@
+	@echo 'done' >> $@
+	@echo 'run_dos "P1.EXE" $$DOS_ARGS' >> $@
 	@chmod +x $@
 
 $(WRAPPER_DIR)/cgen.sh:
@@ -175,8 +186,15 @@ $(WRAPPER_DIR)/cgen.sh:
 	@echo '#!/bin/bash' > $@
 	@echo 'source "$$(dirname "$$0")/dosbox-common.sh"' >> $@
 	@echo 'check_dosbox && create_workdir' >> $@
-	@echo 'for arg in "$$@"; do [ -f "$$arg" ] && prepare_input "$$arg"; done' >> $@
-	@echo 'run_dos "CGEN.EXE" "$$@"' >> $@
+	@echo 'DOS_ARGS=""' >> $@
+	@echo 'for arg in "$$@"; do' >> $@
+	@echo '    if [ -f "$$arg" ]; then' >> $@
+	@echo '        DOS_ARGS="$$DOS_ARGS $$(prepare_input "$$arg")"' >> $@
+	@echo '    else' >> $@
+	@echo '        DOS_ARGS="$$DOS_ARGS $$arg"' >> $@
+	@echo '    fi' >> $@
+	@echo 'done' >> $@
+	@echo 'run_dos "CGEN.EXE" $$DOS_ARGS' >> $@
 	@chmod +x $@
 
 $(WRAPPER_DIR)/optim.sh:
@@ -185,8 +203,15 @@ $(WRAPPER_DIR)/optim.sh:
 	@echo '#!/bin/bash' > $@
 	@echo 'source "$$(dirname "$$0")/dosbox-common.sh"' >> $@
 	@echo 'check_dosbox && create_workdir' >> $@
-	@echo 'for arg in "$$@"; do [ -f "$$arg" ] && prepare_input "$$arg"; done' >> $@
-	@echo 'run_dos "OPTIM.EXE" "$$@"' >> $@
+	@echo 'DOS_ARGS=""' >> $@
+	@echo 'for arg in "$$@"; do' >> $@
+	@echo '    if [ -f "$$arg" ]; then' >> $@
+	@echo '        DOS_ARGS="$$DOS_ARGS $$(prepare_input "$$arg")"' >> $@
+	@echo '    else' >> $@
+	@echo '        DOS_ARGS="$$DOS_ARGS $$arg"' >> $@
+	@echo '    fi' >> $@
+	@echo 'done' >> $@
+	@echo 'run_dos "OPTIM.EXE" $$DOS_ARGS' >> $@
 	@chmod +x $@
 
 $(WRAPPER_DIR)/zas.sh:
@@ -195,8 +220,15 @@ $(WRAPPER_DIR)/zas.sh:
 	@echo '#!/bin/bash' > $@
 	@echo 'source "$$(dirname "$$0")/dosbox-common.sh"' >> $@
 	@echo 'check_dosbox && create_workdir' >> $@
-	@echo 'for arg in "$$@"; do [ -f "$$arg" ] && prepare_input "$$arg"; done' >> $@
-	@echo 'run_dos "ZAS.EXE" "$$@"' >> $@
+	@echo 'DOS_ARGS=""' >> $@
+	@echo 'for arg in "$$@"; do' >> $@
+	@echo '    if [ -f "$$arg" ]; then' >> $@
+	@echo '        DOS_ARGS="$$DOS_ARGS $$(prepare_input "$$arg")"' >> $@
+	@echo '    else' >> $@
+	@echo '        DOS_ARGS="$$DOS_ARGS $$arg"' >> $@
+	@echo '    fi' >> $@
+	@echo 'done' >> $@
+	@echo 'run_dos "ZAS.EXE" $$DOS_ARGS' >> $@
 	@echo 'for f in "$$WORKDIR"/*.obj "$$WORKDIR"/*.OBJ; do [ -f "$$f" ] && cp "$$f" .; done' >> $@
 	@chmod +x $@
 
@@ -206,8 +238,15 @@ $(WRAPPER_DIR)/link.sh:
 	@echo '#!/bin/bash' > $@
 	@echo 'source "$$(dirname "$$0")/dosbox-common.sh"' >> $@
 	@echo 'check_dosbox && create_workdir' >> $@
-	@echo 'for arg in "$$@"; do [ -f "$$arg" ] && prepare_input "$$arg"; done' >> $@
-	@echo 'run_dos "LINK.EXE" "$$@"' >> $@
+	@echo 'DOS_ARGS=""' >> $@
+	@echo 'for arg in "$$@"; do' >> $@
+	@echo '    if [ -f "$$arg" ]; then' >> $@
+	@echo '        DOS_ARGS="$$DOS_ARGS $$(prepare_input "$$arg")"' >> $@
+	@echo '    else' >> $@
+	@echo '        DOS_ARGS="$$DOS_ARGS $$arg"' >> $@
+	@echo '    fi' >> $@
+	@echo 'done' >> $@
+	@echo 'run_dos "LINK.EXE" $$DOS_ARGS' >> $@
 	@echo 'for f in "$$WORKDIR"/*.obj "$$WORKDIR"/*.OBJ; do [ -f "$$f" ] && cp "$$f" .; done' >> $@
 	@chmod +x $@
 
@@ -217,8 +256,15 @@ $(WRAPPER_DIR)/objtohex.sh:
 	@echo '#!/bin/bash' > $@
 	@echo 'source "$$(dirname "$$0")/dosbox-common.sh"' >> $@
 	@echo 'check_dosbox && create_workdir' >> $@
-	@echo 'for arg in "$$@"; do [ -f "$$arg" ] && prepare_input "$$arg"; done' >> $@
-	@echo 'run_dos "OBJTOHEX.EXE" "$$@"' >> $@
+	@echo 'DOS_ARGS=""' >> $@
+	@echo 'for arg in "$$@"; do' >> $@
+	@echo '    if [ -f "$$arg" ]; then' >> $@
+	@echo '        DOS_ARGS="$$DOS_ARGS $$(prepare_input "$$arg")"' >> $@
+	@echo '    else' >> $@
+	@echo '        DOS_ARGS="$$DOS_ARGS $$arg"' >> $@
+	@echo '    fi' >> $@
+	@echo 'done' >> $@
+	@echo 'run_dos "OBJTOHEX.EXE" $$DOS_ARGS' >> $@
 	@echo 'for f in "$$WORKDIR"/*.com "$$WORKDIR"/*.COM "$$WORKDIR"/*.hex "$$WORKDIR"/*.HEX; do [ -f "$$f" ] && cp "$$f" .; done' >> $@
 	@chmod +x $@
 
@@ -228,8 +274,15 @@ $(WRAPPER_DIR)/libr.sh:
 	@echo '#!/bin/bash' > $@
 	@echo 'source "$$(dirname "$$0")/dosbox-common.sh"' >> $@
 	@echo 'check_dosbox && create_workdir' >> $@
-	@echo 'for arg in "$$@"; do [ -f "$$arg" ] && prepare_input "$$arg"; done' >> $@
-	@echo 'run_dos "LIBR.EXE" "$$@"' >> $@
+	@echo 'DOS_ARGS=""' >> $@
+	@echo 'for arg in "$$@"; do' >> $@
+	@echo '    if [ -f "$$arg" ]; then' >> $@
+	@echo '        DOS_ARGS="$$DOS_ARGS $$(prepare_input "$$arg")"' >> $@
+	@echo '    else' >> $@
+	@echo '        DOS_ARGS="$$DOS_ARGS $$arg"' >> $@
+	@echo '    fi' >> $@
+	@echo 'done' >> $@
+	@echo 'run_dos "LIBR.EXE" $$DOS_ARGS' >> $@
 	@echo 'for f in "$$WORKDIR"/*.lib "$$WORKDIR"/*.LIB; do [ -f "$$f" ] && cp "$$f" .; done' >> $@
 	@chmod +x $@
 
@@ -239,8 +292,15 @@ $(WRAPPER_DIR)/cref.sh:
 	@echo '#!/bin/bash' > $@
 	@echo 'source "$$(dirname "$$0")/dosbox-common.sh"' >> $@
 	@echo 'check_dosbox && create_workdir' >> $@
-	@echo 'for arg in "$$@"; do [ -f "$$arg" ] && prepare_input "$$arg"; done' >> $@
-	@echo 'run_dos "CREF.EXE" "$$@"' >> $@
+	@echo 'DOS_ARGS=""' >> $@
+	@echo 'for arg in "$$@"; do' >> $@
+	@echo '    if [ -f "$$arg" ]; then' >> $@
+	@echo '        DOS_ARGS="$$DOS_ARGS $$(prepare_input "$$arg")"' >> $@
+	@echo '    else' >> $@
+	@echo '        DOS_ARGS="$$DOS_ARGS $$arg"' >> $@
+	@echo '    fi' >> $@
+	@echo 'done' >> $@
+	@echo 'run_dos "CREF.EXE" $$DOS_ARGS' >> $@
 	@chmod +x $@
 
 clean:
