@@ -18,6 +18,13 @@ out/
 /lib/runtime/**/*.lib
 /lib/runtime/**/*.LIB
 
+# Exception: MSX runtime files are pre-built and should be tracked
+!lib/runtime/msx/
+!lib/runtime/msx/*.obj
+!lib/runtime/msx/*.lib
+!lib/runtime/msx/*.OBJ
+!lib/runtime/msx/*.LIB
+
 # Executables (generated)
 *.com
 *.COM
